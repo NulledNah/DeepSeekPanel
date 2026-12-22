@@ -23,6 +23,12 @@ function fmtAmount(I18n, v, currency) {
   return I18n.Number(num, { style: "currency", currency: cur });
 }
 
+// Display form of a YYYY-MM-DD day key: DD/MM/YYYY.
+function fmtDay(key) {
+  const p = String(key || "").split("-");
+  return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : String(key || "");
+}
+
 function friendlyError(t, e) {
   const msg = String(e || "");
   if (!msg || /JSON|Unexpected|HTTP |empty_response|bad_response|request_failed|summary_unavailable|Failed|timeout|network/i.test(msg)) {
@@ -162,8 +168,8 @@ function barChart(c, state, chartId, seriesDefs, unit) {
 
   const plot = ui.row({ key: "plot", w: "full", h: PLOT_H + 1, gap: 2, align: "end" }, cols);
   const axis = ui.row({ key: "axis", w: "full", justify: "between" }, [
-    ui.text(keys[0], { size: 10, color: "text-weaker" }),
-    ui.text(keys.length > 1 ? keys[keys.length - 1] : "", { size: 10, color: "text-weaker" }),
+    ui.text(fmtDay(keys[0]), { size: 10, color: "text-weaker" }),
+    ui.text(keys.length > 1 ? fmtDay(keys[keys.length - 1]) : "", { size: 10, color: "text-weaker" }),
   ]);
 
   const detail = [];
@@ -173,7 +179,7 @@ function barChart(c, state, chartId, seriesDefs, unit) {
     seriesDefs.forEach(function (s) {
       total += s.byDay[day] || 0;
     });
-    detail.push(ui.text(day, { key: "hd", size: 11, color: "text-weak" }));
+    detail.push(ui.text(fmtDay(day), { key: "hd", size: 11, color: "text-weak" }));
     detail.push(ui.text(unit(total), { key: "ht", size: 11, weight: "semibold", color: "text-strong" }));
     seriesDefs.forEach(function (s, i) {
       const v = s.byDay[day] || 0;
@@ -203,7 +209,7 @@ function barChart(c, state, chartId, seriesDefs, unit) {
     ui.divider({ key: "rule" }),
     plot,
     axis,
-    ui.row({ key: "detail", w: "full", gap: 10, wrap: true, align: "center", minH: 18 }, detail),
+    ui.row({ key: "detail", w: "full", gap: 10, wrap: true, align: "center", justify: "center", minH: 18 }, detail),
   ]);
 }
 
@@ -253,14 +259,14 @@ function areaChart(c, state, chartId, byDay, unit) {
   });
 
   const axis = ui.row({ key: "axis", w: "full", justify: "between" }, [
-    ui.text(keys[0], { size: 10, color: "text-weaker" }),
-    ui.text(n > 1 ? keys[n - 1] : "", { size: 10, color: "text-weaker" }),
+    ui.text(fmtDay(keys[0]), { size: 10, color: "text-weaker" }),
+    ui.text(n > 1 ? fmtDay(keys[n - 1]) : "", { size: 10, color: "text-weaker" }),
   ]);
 
   const hover = state.hover && state.hover.id === chartId ? state.hover.idx : -1;
   const detail = [];
   if (hover >= 0 && hover < n) {
-    detail.push(ui.text(keys[hover], { key: "hd", size: 11, color: "text-weak" }));
+    detail.push(ui.text(fmtDay(keys[hover]), { key: "hd", size: 11, color: "text-weak" }));
     detail.push(ui.text(unit(byDay[keys[hover]]), { key: "hv", size: 11, weight: "semibold", color: "text-strong" }));
   } else {
     detail.push(ui.text(" ", { key: "blank", size: 11 }));
@@ -270,7 +276,7 @@ function areaChart(c, state, chartId, byDay, unit) {
     ui.text(unit(max), { key: "max", size: 10, color: "text-weaker" }),
     canvas,
     axis,
-    ui.row({ key: "detail", w: "full", gap: 10, align: "center", minH: 18 }, detail),
+    ui.row({ key: "detail", w: "full", gap: 10, align: "center", justify: "center", minH: 18 }, detail),
   ]);
 }
 
@@ -523,7 +529,10 @@ function rangePanel(state, c) {
   ]);
 
   const ready = cal.start != null && cal.end != null;
-  const selText = cal.start != null ? D.dayKey(cal.start, c.offsetAt) + (cal.end != null ? " \u2013 " + D.dayKey(cal.end, c.offsetAt) : "") : "";
+  const selText =
+    cal.start != null
+      ? fmtDay(D.dayKey(cal.start, c.offsetAt)) + (cal.end != null ? " \u2013 " + fmtDay(D.dayKey(cal.end, c.offsetAt)) : "")
+      : "";
   const actions = ui.row({ key: "act", w: "full", justify: "end", align: "center", gap: 8 }, [
     selText ? ui.text(selText, { key: "sel", size: 11, color: "text-weak" }) : ui.spacer({ key: "sp" }),
     ui.button({
