@@ -1,0 +1,13 @@
+{
+  "name": "opencode-deepseek-panel",
+  "version": "2.0.0",
+  "description": "DeepSeek usage dashboard plugin for OpenCode Desktop (Psychoscript GUI plugin).",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": [
+    "gui"
+  ]
+}

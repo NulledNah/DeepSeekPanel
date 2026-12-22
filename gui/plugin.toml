@@ -1,0 +1,15 @@
+id = "deepseek-panel"
+name = "DeepSeek Panel"
+version = "2.0.0"
+contract = "1.22"
+description = "DeepSeek usage dashboard: balance, cost, tokens, requests and daily charts from your DeepSeek Platform account."
+entry = "init.js"
+capabilities = ["network", "embeds"]
+
+[[stores]]
+name = "token"
+scope = "global"
+
+[[stores]]
+name = "snapshot"
+scope = "global"
