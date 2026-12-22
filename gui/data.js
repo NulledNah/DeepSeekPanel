@@ -17,58 +17,61 @@ function toInt(v) {
   return isNaN(n) ? 0 : n;
 }
 
-function tzOffset() {
-  return -new Date().getTimezoneOffset() * 60;
+// The Psychoscript Date runs in UTC, so local-time math takes the zone offset
+// from the host (System.UtcOffset) through offsetAt(msMs).
+function offsetOrZero(offsetAt, ms) {
+  try {
+    const v = offsetAt ? offsetAt(ms) : 0;
+    return typeof v === "number" && isFinite(v) ? v : 0;
+  } catch (e) {
+    return 0;
+  }
 }
 
-function dayStart(d) {
-  return Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 1000);
+// Local calendar date of an epoch millisecond value.
+function localDateParts(ms, offsetAt) {
+  const d = new Date(ms + offsetOrZero(offsetAt, ms) * 1000);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() };
 }
 
-function addDays(d, n) {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
+// Epoch seconds of local midnight for a local calendar date (out-of-range days roll over).
+function localMidnightSec(y, m, d, offsetAt) {
+  const utcSec = Math.floor(Date.UTC(y, m, d) / 1000);
+  const off = offsetOrZero(offsetAt, utcSec * 1000);
+  let sec = utcSec - off;
+  const off2 = offsetOrZero(offsetAt, sec * 1000);
+  if (off2 !== off) sec = utcSec - off2;
+  return sec;
 }
 
 // Returns the selected period as unix seconds [start, end) in local time.
-function rangeFor(preset) {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let sd;
-  let ed;
+function rangeFor(preset, offsetAt) {
+  const p = localDateParts(Date.now(), offsetAt);
+  const todayStart = localMidnightSec(p.y, p.m, p.d, offsetAt);
+  const tomorrowStart = localMidnightSec(p.y, p.m, p.d + 1, offsetAt);
   if (preset === "yesterday") {
-    sd = addDays(today, -1);
-    ed = addDays(today, -1);
-  } else if (preset === "7d") {
-    sd = addDays(today, -6);
-    ed = today;
-  } else if (preset === "30d") {
-    sd = addDays(today, -29);
-    ed = today;
-  } else if (preset === "thisMonth") {
-    sd = new Date(now.getFullYear(), now.getMonth(), 1);
-    ed = today;
-  } else if (preset === "lastMonth") {
-    sd = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    ed = new Date(now.getFullYear(), now.getMonth(), 0);
-  } else {
-    sd = today;
-    ed = today;
+    const yStart = localMidnightSec(p.y, p.m, p.d - 1, offsetAt);
+    return { start: yStart, end: todayStart };
   }
-  return { start: dayStart(sd), end: dayStart(ed) + 86400 };
+  if (preset === "7d") return { start: localMidnightSec(p.y, p.m, p.d - 6, offsetAt), end: tomorrowStart };
+  if (preset === "30d") return { start: localMidnightSec(p.y, p.m, p.d - 29, offsetAt), end: tomorrowStart };
+  if (preset === "thisMonth") return { start: localMidnightSec(p.y, p.m, 1, offsetAt), end: tomorrowStart };
+  if (preset === "lastMonth") {
+    return { start: localMidnightSec(p.y, p.m - 1, 1, offsetAt), end: localMidnightSec(p.y, p.m, 1, offsetAt) };
+  }
+  return { start: todayStart, end: tomorrowStart };
 }
 
-function currentRange(filter) {
+function currentRange(filter, offsetAt) {
   if (filter.preset === "custom" && filter.start != null && filter.end != null) {
     return { start: filter.start, end: filter.end };
   }
-  return rangeFor(filter.preset);
+  return rangeFor(filter.preset, offsetAt);
 }
 
 // Query params the platform expects: local wall-clock seconds plus the whole-hour tz offset.
-function apiParams(range) {
-  const tz = tzOffset();
+function apiParams(range, offsetAt) {
+  const tz = offsetOrZero(offsetAt, Date.now());
   const whole = 3600 * Math.floor(tz / 3600);
   const rem = tz - whole;
   return { start: range.start + rem, end: range.end + rem, tz: whole };
@@ -92,9 +95,9 @@ function keyLabel(ser, fallback) {
   return k.name || k.tracking_id || k.sensitive_id || fallback;
 }
 
-function dayKey(sec) {
-  const d = new Date(sec * 1000);
-  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+function dayKey(sec, offsetAt) {
+  const d = new Date((sec + offsetOrZero(offsetAt, sec * 1000)) * 1000);
+  return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0");
 }
 
 function apiKeysFrom(raw) {
@@ -125,7 +128,7 @@ function add(map, d, v) {
 }
 
 // Aggregates the usage payloads into the numbers and per-day/per-model series the UI draws.
-function computeMetrics(snapshot, filter) {
+function computeMetrics(snapshot, filter, offsetAt) {
   const amount = biz(snapshot.amount) || {};
   const cost = biz(snapshot.cost) || {};
   const apiKey = filter.apiKey;
@@ -153,7 +156,7 @@ function computeMetrics(snapshot, filter) {
       const rq = toInt(u.REQUEST);
       tokens += tk;
       requests += rq;
-      const d = dayKey(b.time);
+      const d = dayKey(b.time, offsetAt);
       add(tokenByDay, d, tk);
       add(mb.token, d, tk);
       add(mb.req, d, rq);
@@ -172,7 +175,7 @@ function computeMetrics(snapshot, filter) {
       (ser.buckets || []).forEach(function (b) {
         const v = parseFloat(b.cost || 0);
         totalCost += v;
-        const d = dayKey(b.time);
+        const d = dayKey(b.time, offsetAt);
         add(costByDay, d, v);
         add(mb.cost, d, v);
       });
@@ -240,8 +243,8 @@ function dotColor(summary) {
 module.exports = {
   TIME_PRESETS,
   toInt,
-  tzOffset,
-  dayStart,
+  localDateParts,
+  localMidnightSec,
   rangeFor,
   currentRange,
   apiParams,

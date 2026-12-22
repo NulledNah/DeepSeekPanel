@@ -17,27 +17,42 @@ function createApi({ Http }) {
     keysCache = { value: null, at: 0 };
   }
 
+  // The platform edge (CloudFront) sometimes answers 202 with an empty body
+  // on bursty requests: retry with a short backoff before giving up.
   async function dsGet(path, token) {
-    let res;
-    try {
-      res = await Http.FetchAsync({
-        url: BASE_URL + path,
-        method: "GET",
-        headers: Object.assign({}, COMMON_HEADERS, { authorization: "Bearer " + token }),
-        timeout: 20,
-      });
-    } catch (e) {
-      throw new Error(String((e && e.message) || e));
+    let lastErr = "request_failed";
+    for (let attempt = 0; attempt < 4; attempt++) {
+      let res = null;
+      try {
+        res = await Http.FetchAsync({
+          url: BASE_URL + path,
+          method: "GET",
+          headers: Object.assign({}, COMMON_HEADERS, { authorization: "Bearer " + token }),
+          timeout: 20,
+        });
+      } catch (e) {
+        res = null;
+        lastErr = String((e && e.message) || e);
+      }
+      if (res && res.ok) {
+        const text = res.text != null ? String(res.text) : "";
+        if (text) {
+          if (res.json !== undefined && res.json !== null) return res.json;
+          try {
+            return JSON.parse(text);
+          } catch (e) {
+            lastErr = "bad_response";
+          }
+        } else {
+          lastErr = "empty_response";
+        }
+      } else {
+        lastErr = "HTTP " + (res ? res.status : 0);
+        if (res && (res.status === 401 || res.status === 403)) break;
+      }
+      if (attempt < 3) await task.wait(0.7 + attempt * 0.7);
     }
-    if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : 0));
-    const text = res.text != null ? String(res.text) : "";
-    if (!text) return null;
-    if (res.json !== undefined) return res.json;
-    try {
-      return JSON.parse(text);
-    } catch (e) {
-      return null;
-    }
+    throw new Error(lastErr);
   }
 
   async function validate(token) {
@@ -101,18 +116,9 @@ function createApi({ Http }) {
       encodeURIComponent(params.tz);
     try {
       const summary = await getSummary(token);
-      let amount = null;
-      let cost = null;
-      try {
-        amount = await dsGet("/api/v0/usage/by_api_key/amount" + query, token);
-      } catch (e) {
-        amount = null;
-      }
-      try {
-        cost = await dsGet("/api/v0/usage/by_api_key/cost" + query, token);
-      } catch (e) {
-        cost = null;
-      }
+      if (!summary) throw new Error("summary_unavailable");
+      const amount = await dsGet("/api/v0/usage/by_api_key/amount" + query, token);
+      const cost = await dsGet("/api/v0/usage/by_api_key/cost" + query, token);
       const keys = await getKeys(token);
       return { ok: true, summary: summary, amount: amount, cost: cost, keys: keys };
     } catch (e) {

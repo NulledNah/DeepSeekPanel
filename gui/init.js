@@ -27,6 +27,16 @@ module.exports = plugin.defineWindow((ctx) => {
     return Date.now();
   }
 
+  // Local UTC offset in seconds at a given epoch ms (Psychoscript Date is UTC-only).
+  function offsetAt(ms) {
+    try {
+      const v = System.UtcOffset(typeof ms === "number" ? ms : Date.now());
+      return typeof v === "number" ? v : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
   const tokenStore = Store.Value("token", "");
   const snapshotStore = Store.Value("snapshot", null);
   const changed = ctx.CreateSignal();
@@ -124,8 +134,8 @@ module.exports = plugin.defineWindow((ctx) => {
 
   function loadUsage(force) {
     state.error = "";
-    const range = D.currentRange(state.filter);
-    const params = D.apiParams(range);
+    const range = D.currentRange(state.filter, offsetAt);
+    const params = D.apiParams(range, offsetAt);
     const key =
       state.filter.preset + ":" + state.filter.apiKey + ":" + params.start + ":" + params.end;
     const snapshot = {
@@ -161,8 +171,15 @@ module.exports = plugin.defineWindow((ctx) => {
           fire();
           return;
         }
+        // Keep the data and the filter it was loaded for in sync.
+        if (state.loadedFilter) {
+          state.filter.preset = state.loadedFilter.preset;
+          state.filter.start = state.loadedFilter.start;
+          state.filter.end = state.loadedFilter.end;
+        }
+        state.timePicker = false;
         state.view = "dashboard";
-        if (!state.summary) state.error = err;
+        state.error = err || "request_failed";
         fire();
         return;
       }
@@ -363,12 +380,15 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   function openCustomRange() {
-    const r = D.currentRange(state.filter);
-    const d = new Date(r.start * 1000);
-    state.cal = { month: new Date(d.getFullYear(), d.getMonth(), 1), start: null, end: null };
+    const r = D.currentRange(state.filter, offsetAt);
+    const p = D.localDateParts(r.start * 1000, offsetAt);
+    state.cal = { month: new Date(Date.UTC(p.y, p.m, 1)), start: null, end: null };
     if (state.filter.preset === "custom" && state.filter.start != null) {
       state.cal.start = state.filter.start;
-      state.cal.end = state.filter.end != null ? state.filter.end - 86400 : null;
+      if (state.filter.end != null) {
+        const e = D.localDateParts((state.filter.end - 1) * 1000, offsetAt);
+        state.cal.end = D.localMidnightSec(e.y, e.m, e.d, offsetAt);
+      }
     }
     state.timePicker = true;
     fire();
@@ -429,7 +449,6 @@ module.exports = plugin.defineWindow((ctx) => {
       state.filter.start = null;
       state.filter.end = null;
       state.timePicker = false;
-      persist();
       fire();
       scheduleLoad(true);
     },
@@ -438,7 +457,6 @@ module.exports = plugin.defineWindow((ctx) => {
       state.filter.start = null;
       state.filter.end = null;
       state.timePicker = false;
-      persist();
       fire();
       scheduleLoad(true);
     },
@@ -482,17 +500,17 @@ module.exports = plugin.defineWindow((ctx) => {
     },
     applyCustom: function () {
       if (state.cal.start == null || state.cal.end == null) return;
+      const e = D.localDateParts(state.cal.end * 1000, offsetAt);
       state.filter.preset = "custom";
       state.filter.start = state.cal.start;
-      state.filter.end = state.cal.end + 86400;
+      state.filter.end = D.localMidnightSec(e.y, e.m, e.d + 1, offsetAt);
       state.timePicker = false;
-      persist();
       fire();
       scheduleLoad(true);
     },
     shiftMonth: function (delta) {
       const m = state.cal.month || new Date();
-      state.cal.month = new Date(m.getFullYear(), m.getMonth() + delta, 1);
+      state.cal.month = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + delta, 1));
       fire();
     },
     pickDay: function (sec) {
@@ -510,7 +528,7 @@ module.exports = plugin.defineWindow((ctx) => {
     },
   };
 
-  const viewCtx = { I18n: I18n, t: t, act: act };
+  const viewCtx = { I18n: I18n, t: t, act: act, offsetAt: offsetAt };
 
   ctx.AddSlot({
     id: "launcher",

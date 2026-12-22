@@ -25,7 +25,9 @@ function fmtAmount(I18n, v, currency) {
 
 function friendlyError(t, e) {
   const msg = String(e || "");
-  if (!msg || /JSON|Unexpected/i.test(msg)) return t("err_data");
+  if (!msg || /JSON|Unexpected|HTTP |empty_response|bad_response|request_failed|summary_unavailable|Failed|timeout|network/i.test(msg)) {
+    return t("err_data");
+  }
   return msg;
 }
 
@@ -447,8 +449,8 @@ function periodMenu(state, c) {
 function rangePanel(state, c) {
   const t = c.t;
   const cal = state.cal;
-  const m1 = cal.month || new Date();
-  const m2 = new Date(m1.getFullYear(), m1.getMonth() + 1, 1);
+  const m1 = cal.month || new Date(Date.UTC(2000, 0, 1));
+  const m2 = new Date(Date.UTC(m1.getUTCFullYear(), m1.getUTCMonth() + 1, 1));
 
   function monthCol(year, month) {
     const title = t("cal.m." + month) + " " + year;
@@ -463,11 +465,11 @@ function rangePanel(state, c) {
     const wdRow = ui.row({ key: "wds", w: "full", gap: 2, align: "center" }, wd);
 
     const cells = [];
-    const firstWeekday = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const firstWeekday = new Date(Date.UTC(year, month, 1)).getUTCDay();
+    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
     for (let i = 0; i < firstWeekday; i++) cells.push(ui.box({ key: "e" + i, h: 26 }));
     for (let d = 1; d <= daysInMonth; d++) {
-      const sec = D.dayStart(new Date(year, month, d));
+      const sec = D.localMidnightSec(year, month, d, c.offsetAt);
       const isStart = cal.start != null && sec === cal.start;
       const isEnd = cal.end != null && sec === cal.end;
       const edge = isStart || isEnd;
@@ -521,7 +523,7 @@ function rangePanel(state, c) {
   ]);
 
   const ready = cal.start != null && cal.end != null;
-  const selText = cal.start != null ? D.dayKey(cal.start) + (cal.end != null ? " \u2013 " + D.dayKey(cal.end) : "") : "";
+  const selText = cal.start != null ? D.dayKey(cal.start, c.offsetAt) + (cal.end != null ? " \u2013 " + D.dayKey(cal.end, c.offsetAt) : "") : "";
   const actions = ui.row({ key: "act", w: "full", justify: "end", align: "center", gap: 8 }, [
     selText ? ui.text(selText, { key: "sel", size: 11, color: "text-weak" }) : ui.spacer({ key: "sp" }),
     ui.button({
@@ -550,8 +552,8 @@ function rangePanel(state, c) {
     [
       nav,
       ui.row({ key: "months", w: "full", gap: 16, align: "start" }, [
-        monthCol(m1.getFullYear(), m1.getMonth()),
-        monthCol(m2.getFullYear(), m2.getMonth()),
+        monthCol(m1.getUTCFullYear(), m1.getUTCMonth()),
+        monthCol(m2.getUTCFullYear(), m2.getUTCMonth()),
       ]),
       actions,
     ]
@@ -561,7 +563,7 @@ function rangePanel(state, c) {
 function metricsRow(state, c) {
   const t = c.t;
   const I18n = c.I18n;
-  const m = D.computeMetrics({ amount: state.amount, cost: state.cost }, state.filter);
+  const m = D.computeMetrics({ amount: state.amount, cost: state.cost }, state.filter, c.offsetAt);
 
   function metric(key, label, value) {
     return card({ key: key, grow: 1 }, [
@@ -593,7 +595,7 @@ function miniChartCard(label, totalText, chartNode) {
 function chartBlock(state, c) {
   const t = c.t;
   const I18n = c.I18n;
-  const m = D.computeMetrics({ amount: state.amount, cost: state.cost }, state.filter);
+  const m = D.computeMetrics({ amount: state.amount, cost: state.cost }, state.filter, c.offsetAt);
   let chartModel = state.chartModel;
   if (chartModel !== "all" && !m.byModel[chartModel]) chartModel = "all";
 
