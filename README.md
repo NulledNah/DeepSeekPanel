@@ -8,7 +8,7 @@ For OpenCode Desktop 2.6 and newer it is a Psychoscript GUI plugin (`gui/`):
 no patch, no `app.asar`. Data comes from the DeepSeek Platform account session,
 captured automatically when you log in from the integrated window.
 
-Recommended release: **v2.0.0** (stable).
+Recommended release: **v2.6.7** (stable).
 
 ## Features
 
@@ -72,7 +72,7 @@ The plugin switch and a Reload button are in Settings > Extensions > Plugins.
 ## Compatibility
 
 - Current OpenCode desktop (2.6 and newer, native Rune shell; tested on 2.6.7):
-  use this release (v2.0.0). It is a Psychoscript GUI plugin in `gui/`.
+  use this release (v2.6.7). It is a Psychoscript GUI plugin in `gui/`.
 - Older OpenCode desktop (Electron, `resources/app.asar`; last tested on 2.1.4):
   use release **v1.1.3** and its legacy installer (`apply.js`,
   `deepseek-main.js`, `deepseek-panel.js`). `apply.js` cannot patch 2.6+ because
@@ -108,8 +108,9 @@ Other legacy commands:
   background, also while the panel is closed and at startup, so the launcher
   status dot stays current. The refresh interval is well above the cache TTL to
   avoid rate limiting.
-- The version shown in the panel header is read from `gui/config.js`; keep it in
-  sync with `package.json` and `gui/plugin.toml`.
+- The version shown in the panel header is read from `gui/config.js`. It follows
+  the OpenCode desktop version the plugin was tested on (currently 2.6.7); keep
+  it in sync with `package.json`, `gui/plugin.toml` and `VERSION`.
 - An OpenCode update on the Electron build replaces `app.asar`; run
   `node apply.js install` again after updating.
 

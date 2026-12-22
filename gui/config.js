@@ -1,7 +1,8 @@
 "use strict";
 
-// Keep in sync with package.json and plugin.toml (shown in the panel header).
-const VERSION = "2.0.0";
+// Shown in the panel header. Follows the OpenCode desktop version the plugin
+// was tested on; keep in sync with package.json, plugin.toml and VERSION.
+const VERSION = "2.6.7";
 
 const BASE_URL = "https://platform.deepseek.com";
 const USAGE_URL = BASE_URL + "/usage";
